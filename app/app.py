@@ -1,5 +1,5 @@
 import streamlit as st
-from datetime import datetime, date, time
+from datetime import datetime, time
 import db
 
 st.set_page_config(page_title="NoteTask", layout="centered")
@@ -10,14 +10,13 @@ TEXT = {
         "tab_subjects": "المواد",
         "tab_ocr": "التصوير الذكي",
         "tab_notes": "الملاحظات والاختبارات",
-        "home_soon": "التنبيهات تجي في المهمة الجاية",
         "my_subjects": "موادي",
         "add_subject": "إضافة مادة جديدة",
         "subject_name": "اسم المادة",
         "subject_code": "رمز المادة",
         "subject_color": "لون المادة",
         "save_subject": "حفظ المادة",
-        "enter_name": "اكتب اسم المادة",
+        "enter_name": "اكتب العنوان أو الاسم",
         "delete": "حذف",
         "open": "فتح",
         "back": "رجوع للمواد",
@@ -47,20 +46,26 @@ TEXT = {
         "type_final": "فاينل",
         "type_quiz": "كويز",
         "ocr_soon": "OCR يجي لاحقاً",
+        "alerts": "التنبيهات",
+        "no_alerts": "لا توجد تنبيهات، كل شي تمام",
+        "upcoming": "المهام القادمة",
+        "assignment_word": "واجب",
+        "exam_word": "اختبار",
+        "due": "الموعد",
+        "overdue": "متأخر",
     },
     "en": {
         "tab_home": "Home",
         "tab_subjects": "Subjects",
         "tab_ocr": "Smart Scan",
         "tab_notes": "Notes & Exams",
-        "home_soon": "Alerts will be added in the next task",
         "my_subjects": "My Subjects",
         "add_subject": "Add a new subject",
         "subject_name": "Subject name",
         "subject_code": "Subject code",
         "subject_color": "Subject color",
         "save_subject": "Save subject",
-        "enter_name": "Please enter the subject name",
+        "enter_name": "Please enter a title or name",
         "delete": "Delete",
         "open": "Open",
         "back": "Back to subjects",
@@ -90,6 +95,13 @@ TEXT = {
         "type_final": "Final",
         "type_quiz": "Quiz",
         "ocr_soon": "OCR coming soon",
+        "alerts": "Alerts",
+        "no_alerts": "No alerts, you are all caught up",
+        "upcoming": "Upcoming tasks",
+        "assignment_word": "Assignment",
+        "exam_word": "Exam",
+        "due": "Due",
+        "overdue": "Overdue",
     },
 }
 
@@ -114,6 +126,7 @@ def t(key):
 
 direction = "rtl" if lang == "ar" else "ltr"
 align = "right" if lang == "ar" else "left"
+side = "right" if lang == "ar" else "left"
 
 st.markdown(
     f"""
@@ -147,11 +160,7 @@ st.title("NoteTask")
 
 subjects = db.get_subjects()
 subj_map = {s["id"]: s for s in subjects}
-EXAM_TYPES = {
-    "Midterm": "type_mid",
-    "Final": "type_final",
-    "Quiz": "type_quiz",
-}
+EXAM_TYPES = {"Midterm": "type_mid", "Final": "type_final", "Quiz": "type_quiz"}
 
 
 def subject_label(s):
@@ -171,16 +180,20 @@ def colored_border(subject_id):
     return s["color"] if s else "#888"
 
 
-# ---------- Forms (reusable) ----------
-def assignment_form(fixed_subject_id=None, key="asg"):
+# ---------- Forms ----------
+def subject_picker(fixed_subject_id, key):
+    if fixed_subject_id is not None:
+        return fixed_subject_id
+    return st.selectbox(
+        t("subject"), list(subj_map.keys()),
+        format_func=lambda i: subject_label(subj_map[i]),
+        key=f"{key}_sid",
+    )
+
+
+def assignment_form(fixed_subject_id, key):
     with st.expander(t("add_assignment")):
-        sid = fixed_subject_id
-        if sid is None:
-            sid = st.selectbox(
-                t("subject"), list(subj_map.keys()),
-                format_func=lambda i: subject_label(subj_map[i]),
-                key=f"{key}_sid",
-            )
+        sid = subject_picker(fixed_subject_id, key)
         title = st.text_input(t("title"), key=f"{key}_title")
         desc = st.text_area(t("description"), key=f"{key}_desc")
         d = st.date_input(t("due_date"), key=f"{key}_d")
@@ -194,15 +207,9 @@ def assignment_form(fixed_subject_id=None, key="asg"):
                 st.warning(t("enter_name"))
 
 
-def note_form(fixed_subject_id=None, key="note"):
+def note_form(fixed_subject_id, key):
     with st.expander(t("add_note")):
-        sid = fixed_subject_id
-        if sid is None:
-            sid = st.selectbox(
-                t("subject"), list(subj_map.keys()),
-                format_func=lambda i: subject_label(subj_map[i]),
-                key=f"{key}_sid",
-            )
+        sid = subject_picker(fixed_subject_id, key)
         title = st.text_input(t("title"), key=f"{key}_title")
         content = st.text_area(t("content"), key=f"{key}_content")
         if st.button(t("save"), key=f"{key}_save"):
@@ -213,15 +220,9 @@ def note_form(fixed_subject_id=None, key="note"):
                 st.warning(t("enter_name"))
 
 
-def exam_form(fixed_subject_id=None, key="exam"):
+def exam_form(fixed_subject_id, key):
     with st.expander(t("add_exam")):
-        sid = fixed_subject_id
-        if sid is None:
-            sid = st.selectbox(
-                t("subject"), list(subj_map.keys()),
-                format_func=lambda i: subject_label(subj_map[i]),
-                key=f"{key}_sid",
-            )
+        sid = subject_picker(fixed_subject_id, key)
         etype = st.selectbox(
             t("exam_type"), list(EXAM_TYPES.keys()),
             format_func=exam_type_label, key=f"{key}_type",
@@ -236,12 +237,13 @@ def exam_form(fixed_subject_id=None, key="exam"):
             st.rerun()
 
 
-# ---------- Lists (reusable) ----------
+# ---------- Lists ----------
 def show_assignments(items, prefix):
     if not items:
         st.caption(t("none_yet"))
     for a in items:
         c_chk, c_info, c_del = st.columns([1, 8, 2], vertical_alignment="center")
+        color = colored_border(a["subject_id"])
         with c_chk:
             checked = st.checkbox("done", value=a["done"],
                                   key=f"{prefix}_chk{a['id']}",
@@ -250,15 +252,12 @@ def show_assignments(items, prefix):
                 db.set_assignment_done(a["id"], checked)
                 st.rerun()
         with c_info:
-            title = f"~~{a['title']}~~" if a["done"] else a["title"]
+            title = f"<s>{a['title']}</s>" if a["done"] else f"<b>{a['title']}</b>"
+            opacity = "0.5" if a["done"] else "1"
             st.markdown(
-                f"<div class='item-card' style='border-{('right' if lang=='ar' else 'left')}:5px solid "
-                f"{colored_border(a['subject_id'])}'>"
-                f"<b>{a['title']}</b><br><small>{fmt(a['due_date'])}</small></div>"
-                if not a["done"] else
-                f"<div class='item-card' style='opacity:0.5; border-{('right' if lang=='ar' else 'left')}:5px solid "
-                f"{colored_border(a['subject_id'])}'>"
-                f"<s>{a['title']}</s><br><small>{fmt(a['due_date'])}</small></div>",
+                f"<div class='item-card' style='opacity:{opacity}; "
+                f"border-{side}:5px solid {color}'>"
+                f"{title}<br><small>{fmt(a['due_date'])}</small></div>",
                 unsafe_allow_html=True,
             )
         with c_del:
@@ -274,7 +273,7 @@ def show_notes(items, prefix):
         c_info, c_del = st.columns([9, 2], vertical_alignment="center")
         with c_info:
             st.markdown(
-                f"<div class='item-card' style='border-{('right' if lang=='ar' else 'left')}:5px solid "
+                f"<div class='item-card' style='border-{side}:5px solid "
                 f"{colored_border(n['subject_id'])}'>"
                 f"<b>{n['title']}</b><br>{n['content'] or ''}</div>",
                 unsafe_allow_html=True,
@@ -292,7 +291,7 @@ def show_exams(items, prefix):
         c_info, c_del = st.columns([9, 2], vertical_alignment="center")
         with c_info:
             st.markdown(
-                f"<div class='item-card' style='border-{('right' if lang=='ar' else 'left')}:5px solid "
+                f"<div class='item-card' style='border-{side}:5px solid "
                 f"{colored_border(e['subject_id'])}'>"
                 f"<b>{exam_type_label(e['type'])}</b> - {fmt(e['exam_date'])}<br>"
                 f"<small>{e['location'] or ''} {e['notes'] or ''}</small></div>",
@@ -304,19 +303,67 @@ def show_exams(items, prefix):
                 st.rerun()
 
 
+# ---------- Alerts ----------
+def build_alerts():
+    now = datetime.now()
+    critical, soon = [], []
+
+    for a in db.get_assignments():
+        if a["done"] or not a["due_date"]:
+            continue
+        hours = (a["due_date"] - now).total_seconds() / 3600
+        item = (t("assignment_word"), a["title"], a["due_date"], a["subject_id"], hours)
+        if hours < 24:
+            critical.append(item)
+        elif hours <= 72:
+            soon.append(item)
+
+    for e in db.get_exams():
+        hours = (e["exam_date"] - now).total_seconds() / 3600
+        if hours < 0:
+            continue
+        item = (t("exam_word"), exam_type_label(e["type"]), e["exam_date"],
+                e["subject_id"], hours)
+        if hours < 24:
+            critical.append(item)
+        elif hours <= 72:
+            soon.append(item)
+
+    return critical, soon
+
+
+def alert_text(item):
+    kind, title, when, sid, hours = item
+    s = subj_map.get(sid)
+    sname = s["name"] if s else ""
+    status = f" ({t('overdue')})" if hours < 0 else ""
+    return f"**{kind}:** {title} | {sname} | {t('due')}: {fmt(when)}{status}"
+
+
 # ---------- Tabs ----------
 tab_home, tab_subjects, tab_ocr, tab_notes = st.tabs(
     [t("tab_home"), t("tab_subjects"), t("tab_ocr"), t("tab_notes")]
 )
 
 with tab_home:
-    st.info(t("home_soon"))
+    st.subheader(t("alerts"))
+    critical, soon = build_alerts()
+
+    if not critical and not soon:
+        st.success(t("no_alerts"))
+    for item in sorted(critical, key=lambda x: x[4]):
+        st.error(alert_text(item))
+    for item in sorted(soon, key=lambda x: x[4]):
+        st.warning(alert_text(item))
+
+    st.subheader(t("upcoming"))
+    pending = [a for a in db.get_assignments() if not a["done"]]
+    show_assignments(pending, "home")
 
 with tab_subjects:
     sid_open = st.session_state.open_subject
 
     if sid_open and sid_open in subj_map:
-        # ----- صفحة المادة -----
         s = subj_map[sid_open]
         if st.button(t("back")):
             st.session_state.open_subject = None
@@ -327,18 +374,17 @@ with tab_subjects:
             unsafe_allow_html=True,
         )
         st.subheader(t("assignments"))
-        assignment_form(sid_open, key="sp_asg")
+        assignment_form(sid_open, "sp_asg")
         show_assignments(db.get_assignments(sid_open), "sp")
 
         st.subheader(t("notes"))
-        note_form(sid_open, key="sp_note")
+        note_form(sid_open, "sp_note")
         show_notes(db.get_notes(sid_open), "sp")
 
         st.subheader(t("exams"))
-        exam_form(sid_open, key="sp_exam")
+        exam_form(sid_open, "sp_exam")
         show_exams(db.get_exams(sid_open), "sp")
     else:
-        # ----- قائمة المواد -----
         st.subheader(t("my_subjects"))
 
         with st.expander(t("add_subject")):
@@ -384,7 +430,7 @@ with tab_notes:
         sub_notes, sub_exams = st.tabs([t("notes"), t("exams")])
 
         with sub_notes:
-            note_form(key="gn")
+            note_form(None, "gn")
             f1, f2 = st.columns(2)
             filter_id = f1.selectbox(
                 t("subject"), [None] + list(subj_map.keys()),
@@ -396,5 +442,5 @@ with tab_notes:
             show_notes(db.get_notes(filter_id, search), "gn")
 
         with sub_exams:
-            exam_form(key="ge")
+            exam_form(None, "ge")
             show_exams(db.get_exams(), "ge")
