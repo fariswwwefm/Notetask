@@ -1,6 +1,7 @@
 import streamlit as st
 from datetime import datetime, time
 import db
+import ocr
 
 st.set_page_config(page_title="NoteTask", layout="centered")
 
@@ -45,7 +46,6 @@ TEXT = {
         "type_mid": "ميد",
         "type_final": "فاينل",
         "type_quiz": "كويز",
-        "ocr_soon": "OCR يجي لاحقاً",
         "alerts": "التنبيهات",
         "no_alerts": "لا توجد تنبيهات، كل شي تمام",
         "upcoming": "المهام القادمة",
@@ -53,6 +53,14 @@ TEXT = {
         "exam_word": "اختبار",
         "due": "الموعد",
         "overdue": "متأخر",
+        "ocr_upload": "ارفع صورة الواجب أو الإعلان",
+        "ocr_extracted": "النص المستخرج",
+        "ocr_reading": "جاري قراءة الصورة...",
+        "ocr_no_subject": "ما قدرت أحدد المادة، اختارها يدوياً",
+        "ocr_suggested": "تم اقتراح المادة تلقائياً",
+        "ocr_no_date": "ما لقيت تاريخ، حدده يدوياً",
+        "ocr_saved": "تم حفظ الواجب",
+        "ocr_add_subject_first": "أضف مادة أولاً من تبويب المواد",
     },
     "en": {
         "tab_home": "Home",
@@ -94,7 +102,6 @@ TEXT = {
         "type_mid": "Midterm",
         "type_final": "Final",
         "type_quiz": "Quiz",
-        "ocr_soon": "OCR coming soon",
         "alerts": "Alerts",
         "no_alerts": "No alerts, you are all caught up",
         "upcoming": "Upcoming tasks",
@@ -102,6 +109,14 @@ TEXT = {
         "exam_word": "Exam",
         "due": "Due",
         "overdue": "Overdue",
+        "ocr_upload": "Upload an assignment or announcement image",
+        "ocr_extracted": "Extracted text",
+        "ocr_reading": "Reading the image...",
+        "ocr_no_subject": "Could not detect the subject, please choose it",
+        "ocr_suggested": "Subject suggested automatically",
+        "ocr_no_date": "No date found, please set it manually",
+        "ocr_saved": "Assignment saved",
+        "ocr_add_subject_first": "Add a subject first from the Subjects tab",
     },
 }
 
@@ -421,7 +436,65 @@ with tab_subjects:
                     st.rerun()
 
 with tab_ocr:
-    st.info(t("ocr_soon"))
+    if not subjects:
+        st.info(t("ocr_add_subject_first"))
+    else:
+        img_file = st.file_uploader(
+            t("ocr_upload"), type=["png", "jpg", "jpeg"], key="ocr_file"
+        )
+        if img_file is not None:
+            st.image(img_file)
+
+            if st.session_state.get("ocr_name") != img_file.name:
+                with st.spinner(t("ocr_reading")):
+                    text = ocr.extract_text(img_file)
+                st.session_state.ocr_name = img_file.name
+                st.session_state.ocr_text = text
+                st.session_state.ocr_sid = ocr.match_subject(text, subjects)
+                st.session_state.ocr_title = ocr.guess_title(text)
+                st.session_state.ocr_date = ocr.find_date(text)
+                # نفرّغ حقول النموذج عشان تاخذ القيم الجديدة
+                for k in ("ocr_title_in", "ocr_sel", "ocr_date_in", "ocr_desc_in"):
+                    st.session_state.pop(k, None)
+
+            st.text_area(t("ocr_extracted"),
+                         value=st.session_state.ocr_text, height=120,
+                         disabled=True)
+
+            if st.session_state.ocr_sid:
+                st.success(t("ocr_suggested"))
+            else:
+                st.warning(t("ocr_no_subject"))
+            if not st.session_state.ocr_date:
+                st.warning(t("ocr_no_date"))
+
+            ids = list(subj_map.keys())
+            default_idx = (ids.index(st.session_state.ocr_sid)
+                           if st.session_state.ocr_sid in ids else 0)
+            o_sid = st.selectbox(
+                t("subject"), ids, index=default_idx,
+                format_func=lambda i: subject_label(subj_map[i]),
+                key="ocr_sel",
+            )
+            o_title = st.text_input(t("title"),
+                                    value=st.session_state.ocr_title,
+                                    key="ocr_title_in")
+            o_desc = st.text_area(t("description"), key="ocr_desc_in")
+            o_date = st.date_input(
+                t("due_date"),
+                value=st.session_state.ocr_date or datetime.now().date(),
+                key="ocr_date_in",
+            )
+            o_time = st.time_input(t("due_time"), value=time(23, 59),
+                                   key="ocr_time_in")
+
+            if st.button(t("save"), key="ocr_save"):
+                if o_title.strip():
+                    db.add_assignment(o_sid, o_title.strip(), o_desc.strip(),
+                                      datetime.combine(o_date, o_time))
+                    st.success(t("ocr_saved"))
+                else:
+                    st.warning(t("enter_name"))
 
 with tab_notes:
     if not subjects:
