@@ -49,3 +49,78 @@ def update_subject(sid, name, code, color):
 
 def delete_subject(sid):
     query("DELETE FROM subjects WHERE id=%s", (sid,), fetch=False)
+
+    # ---------- Assignments ----------
+def get_assignments(subject_id=None):
+    if subject_id:
+        return query(
+            "SELECT * FROM assignments WHERE subject_id=%s ORDER BY done, due_date",
+            (subject_id,),
+        )
+    return query("SELECT * FROM assignments ORDER BY done, due_date")
+
+
+def add_assignment(subject_id, title, description, due_date):
+    query(
+        "INSERT INTO assignments (subject_id, title, description, due_date) "
+        "VALUES (%s, %s, %s, %s)",
+        (subject_id, title, description, due_date),
+        fetch=False,
+    )
+
+
+def set_assignment_done(aid, done):
+    query("UPDATE assignments SET done=%s WHERE id=%s", (done, aid), fetch=False)
+
+
+def delete_assignment(aid):
+    query("DELETE FROM assignments WHERE id=%s", (aid,), fetch=False)
+
+
+# ---------- Notes ----------
+def get_notes(subject_id=None, search=""):
+    sql = "SELECT * FROM notes WHERE 1=1"
+    params = []
+    if subject_id:
+        sql += " AND subject_id=%s"
+        params.append(subject_id)
+    if search:
+        sql += " AND (title ILIKE %s OR content ILIKE %s)"
+        params += [f"%{search}%", f"%{search}%"]
+    sql += " ORDER BY created_at DESC"
+    return query(sql, tuple(params))
+
+
+def add_note(subject_id, title, content):
+    query(
+        "INSERT INTO notes (subject_id, title, content) VALUES (%s, %s, %s)",
+        (subject_id, title, content),
+        fetch=False,
+    )
+
+
+def delete_note(nid):
+    query("DELETE FROM notes WHERE id=%s", (nid,), fetch=False)
+
+
+# ---------- Exams ----------
+def get_exams(subject_id=None):
+    if subject_id:
+        return query(
+            "SELECT * FROM exams WHERE subject_id=%s ORDER BY exam_date",
+            (subject_id,),
+        )
+    return query("SELECT * FROM exams ORDER BY exam_date")
+
+
+def add_exam(subject_id, exam_type, exam_date, location, notes):
+    query(
+        "INSERT INTO exams (subject_id, type, exam_date, location, notes) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (subject_id, exam_type, exam_date, location, notes),
+        fetch=False,
+    )
+
+
+def delete_exam(eid):
+    query("DELETE FROM exams WHERE id=%s", (eid,), fetch=False)
