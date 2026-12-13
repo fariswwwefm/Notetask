@@ -463,61 +463,62 @@ with tab_ocr:
         if img_file is not None:
             st.image(img_file)
 
-        img_key = hash(img_file.getvalue())
-        if st.session_state.get("ocr_name") != img_key:
-            img_file.seek(0)
-            with st.spinner(t("ocr_reading")):
-                text = ocr.extract_text(img_file)
-            st.session_state.ocr_name = img_key
-            st.session_state.ocr_text = text
-            st.session_state.ocr_sid = ocr.match_subject(text, subjects)
-            st.session_state.ocr_title = ocr.guess_title(text)
-            st.session_state.ocr_desc = ocr.guess_description(
-                text, st.session_state.ocr_title)
-            st.session_state.ocr_date = ocr.find_date(text)
-            st.session_state.ocr_time = ocr.find_time(text)
-            # نفرّغ حقول النموذج عشان تاخذ القيم الجديدة
-            for k in ("ocr_title_in", "ocr_sel", "ocr_date_in",
-                      "ocr_desc_in", "ocr_time_in_h", "ocr_time_in_m",
-                      "ocr_time_in_p"):
-                if k in st.session_state:
-                    del st.session_state[k]
+            img_key = hash(img_file.getvalue())
+            if st.session_state.get("ocr_name") != img_key:
+                img_file.seek(0)
+                with st.spinner(t("ocr_reading")):
+                    text = ocr.extract_text(img_file)
+                st.session_state.ocr_name = img_key
+                st.session_state.ocr_text = text
+                st.session_state.ocr_sid = ocr.match_subject(text, subjects)
+                st.session_state.ocr_title = ocr.guess_title(text)
+                st.session_state.ocr_desc = ocr.guess_description(
+                    text, st.session_state.ocr_title)
+                st.session_state.ocr_date = ocr.find_date(text)
+                st.session_state.ocr_time = ocr.find_time(text)
+                # نفرّغ حقول النموذج عشان تاخذ القيم الجديدة
+                for k in ("ocr_title_in", "ocr_sel", "ocr_date_in",
+                        "ocr_desc_in", "ocr_time_in_h", "ocr_time_in_m",
+                        "ocr_time_in_p"):
+                    if k in st.session_state:
+                        del st.session_state[k]
 
-            st.text_area(t("ocr_extracted"),
-                         value=st.session_state.ocr_text, height=120,
-                         disabled=True)
+                st.text_area(t("ocr_extracted"),
+                            value=st.session_state.ocr_text, height=120,
+                            disabled=True)
 
-            if st.session_state.ocr_sid:
-                st.success(t("ocr_suggested"))
-            else:
-                st.warning(t("ocr_no_subject"))
-            if not st.session_state.ocr_date:
-                st.warning(t("ocr_no_date"))
+                if st.session_state.ocr_sid:
+                    st.success(t("ocr_suggested"))
+                else:
+                    st.warning(t("ocr_no_subject"))
+                if not st.session_state.ocr_date:
+                    st.warning(t("ocr_no_date"))
 
-            ids = list(subj_map.keys())
-            default_idx = (ids.index(st.session_state.ocr_sid)
-                           if st.session_state.ocr_sid in ids else 0)
-            o_sid = st.selectbox(
-                t("subject"), ids, index=default_idx,
-                format_func=lambda i: subject_label(subj_map[i]),
-                key="ocr_sel",
-            )
-            o_title = st.text_input(t("title"),
-                                    value=st.session_state.ocr_title,
-                                    key="ocr_title_in")
-            o_desc = st.text_area(t("description"),
-                      value=st.session_state.ocr_desc,
-                      key="ocr_desc_in")
+                ids = list(subj_map.keys())
+                default_idx = (ids.index(st.session_state.ocr_sid)
+                            if st.session_state.ocr_sid in ids else 0)
+                o_sid = st.selectbox(
+                    t("subject"), ids, index=default_idx,
+                    format_func=lambda i: subject_label(subj_map[i]),
+                    key="ocr_sel",
+                )
+                o_title = st.text_input(t("title"),
+                                        value=st.session_state.ocr_title,
+                                        key="ocr_title_in")
+                o_desc = st.text_area(t("description"),
+                        value=st.session_state.ocr_desc,
+                        key="ocr_desc_in")
             o_date = st.date_input(
                 t("due_date"),
                 value=st.session_state.ocr_date or datetime.now().date(),
                 key="ocr_date_in",
             )
             o_time = time_picker(
-    t("due_time"),
-    st.session_state.ocr_time or time(23, 59),
-    "ocr_time_in",
-)
+                t("due_time"),
+                st.session_state.ocr_time or time(23, 59),
+                "ocr_time_in",
+            )
+
             if st.button(t("save"), key="ocr_save"):
                 if o_title.strip():
                     db.add_assignment(o_sid, o_title.strip(), o_desc.strip(),
