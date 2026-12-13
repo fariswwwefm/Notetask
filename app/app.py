@@ -193,7 +193,25 @@ def fmt(dt):
 def colored_border(subject_id):
     s = subj_map.get(subject_id)
     return s["color"] if s else "#888"
+def time_picker(label, default, key):
+    """اختيار الوقت بنظام 12 ساعة مع AM/PM."""
+    st.caption(label)
+    h24 = default.hour
+    ampm_default = 0 if h24 < 12 else 1
+    h12_default = h24 % 12 or 12
 
+    c1, c2, c3 = st.columns(3)
+    h = c1.selectbox("h", list(range(1, 13)), index=h12_default - 1,
+                     key=f"{key}_h", label_visibility="collapsed")
+    m = c2.selectbox("m", list(range(0, 60, 5)),
+                     index=min(default.minute // 5, 11),
+                     format_func=lambda x: f"{x:02d}",
+                     key=f"{key}_m", label_visibility="collapsed")
+    p = c3.selectbox("p", ["AM", "PM"], index=ampm_default,
+                     key=f"{key}_p", label_visibility="collapsed")
+
+    hour = h % 12 + (12 if p == "PM" else 0)
+    return time(hour, m)
 
 # ---------- Forms ----------
 def subject_picker(fixed_subject_id, key):
@@ -212,7 +230,7 @@ def assignment_form(fixed_subject_id, key):
         title = st.text_input(t("title"), key=f"{key}_title")
         desc = st.text_area(t("description"), key=f"{key}_desc")
         d = st.date_input(t("due_date"), key=f"{key}_d")
-        tm = st.time_input(t("due_time"), value=time(23, 59), key=f"{key}_t")
+        tm = time_picker(t("due_time"), time(23, 59), f"{key}_t")
         if st.button(t("save"), key=f"{key}_save"):
             if title.strip():
                 db.add_assignment(sid, title.strip(), desc.strip(),
@@ -243,7 +261,7 @@ def exam_form(fixed_subject_id, key):
             format_func=exam_type_label, key=f"{key}_type",
         )
         d = st.date_input(t("exam_date"), key=f"{key}_d")
-        tm = st.time_input(t("exam_time"), value=time(9, 0), key=f"{key}_t")
+        tm = time_picker(t("exam_time"), time(9, 0), f"{key}_t")
         loc = st.text_input(t("location"), key=f"{key}_loc")
         extra = st.text_area(t("extra_notes"), key=f"{key}_extra")
         if st.button(t("save"), key=f"{key}_save"):
@@ -452,10 +470,17 @@ with tab_ocr:
                 st.session_state.ocr_text = text
                 st.session_state.ocr_sid = ocr.match_subject(text, subjects)
                 st.session_state.ocr_title = ocr.guess_title(text)
+                st.session_state.ocr_desc = ocr.guess_description(
+                    text, st.session_state.ocr_title)
                 st.session_state.ocr_date = ocr.find_date(text)
+                st.session_state.ocr_time = ocr.find_time(text)
                 # نفرّغ حقول النموذج عشان تاخذ القيم الجديدة
-                for k in ("ocr_title_in", "ocr_sel", "ocr_date_in", "ocr_desc_in"):
-                    st.session_state.pop(k, None)
+                for k in ("ocr_title_in", "ocr_sel", "ocr_date_in",
+                          "ocr_desc_in", "ocr_time_in_h", "ocr_time_in_m",
+                          "ocr_time_in_p"):
+                    if k in st.session_state:
+                        del st.session_state[k]
+
 
             st.text_area(t("ocr_extracted"),
                          value=st.session_state.ocr_text, height=120,
@@ -479,15 +504,19 @@ with tab_ocr:
             o_title = st.text_input(t("title"),
                                     value=st.session_state.ocr_title,
                                     key="ocr_title_in")
-            o_desc = st.text_area(t("description"), key="ocr_desc_in")
+            o_desc = st.text_area(t("description"),
+                      value=st.session_state.ocr_desc,
+                      key="ocr_desc_in")
             o_date = st.date_input(
                 t("due_date"),
                 value=st.session_state.ocr_date or datetime.now().date(),
                 key="ocr_date_in",
             )
-            o_time = st.time_input(t("due_time"), value=time(23, 59),
-                                   key="ocr_time_in")
-
+            o_time = time_picker(
+    t("due_time"),
+    st.session_state.ocr_time or time(23, 59),
+    "ocr_time_in",
+)
             if st.button(t("save"), key="ocr_save"):
                 if o_title.strip():
                     db.add_assignment(o_sid, o_title.strip(), o_desc.strip(),

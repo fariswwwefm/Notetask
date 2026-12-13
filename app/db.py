@@ -1,18 +1,17 @@
+import os
 import psycopg2
 import psycopg2.extras
 
 DB_CONFIG = {
-    "host": "localhost",
-    "port": 5432,
-    "dbname": "notetaskdb",
-    "user": "notetask",
-    "password": "notetask123",
+    "host": os.getenv("DB_HOST", "localhost"),
+    "port": int(os.getenv("DB_PORT", "5432")),
+    "dbname": os.getenv("DB_NAME", "notetaskdb"),
+    "user": os.getenv("DB_USER", "notetask"),
+    "password": os.getenv("DB_PASSWORD", "notetask123"),
 }
-
 
 def get_conn():
     return psycopg2.connect(**DB_CONFIG)
-
 
 def query(sql, params=None, fetch=True):
     conn = get_conn()
