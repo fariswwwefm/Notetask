@@ -3,7 +3,7 @@ import platform
 from datetime import date
 
 import pytesseract
-from PIL import Image
+from PIL import Image, ImageOps
 
 # على ويندوز نحدد مسار البرنامج، وعلى لينكس (Docker/AWS) يكون في PATH
 if platform.system() == "Windows":
@@ -13,7 +13,9 @@ if platform.system() == "Windows":
 
 
 def extract_text(image_file):
-    img = Image.open(image_file).convert("L")
+    img = Image.open(image_file)
+    img = ImageOps.exif_transpose(img)
+    img = img.convert("L")
     w, h = img.size
     if w < 1000:
         scale = 1000 / w
