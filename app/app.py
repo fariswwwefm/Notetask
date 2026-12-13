@@ -463,24 +463,25 @@ with tab_ocr:
         if img_file is not None:
             st.image(img_file)
 
-            if st.session_state.get("ocr_name") != img_file.name:
-                with st.spinner(t("ocr_reading")):
-                    text = ocr.extract_text(img_file)
-                st.session_state.ocr_name = img_file.name
-                st.session_state.ocr_text = text
-                st.session_state.ocr_sid = ocr.match_subject(text, subjects)
-                st.session_state.ocr_title = ocr.guess_title(text)
-                st.session_state.ocr_desc = ocr.guess_description(
-                    text, st.session_state.ocr_title)
-                st.session_state.ocr_date = ocr.find_date(text)
-                st.session_state.ocr_time = ocr.find_time(text)
-                # نفرّغ حقول النموذج عشان تاخذ القيم الجديدة
-                for k in ("ocr_title_in", "ocr_sel", "ocr_date_in",
-                          "ocr_desc_in", "ocr_time_in_h", "ocr_time_in_m",
-                          "ocr_time_in_p"):
-                    if k in st.session_state:
-                        del st.session_state[k]
-
+        img_key = hash(img_file.getvalue())
+        if st.session_state.get("ocr_name") != img_key:
+            img_file.seek(0)
+            with st.spinner(t("ocr_reading")):
+                text = ocr.extract_text(img_file)
+            st.session_state.ocr_name = img_key
+            st.session_state.ocr_text = text
+            st.session_state.ocr_sid = ocr.match_subject(text, subjects)
+            st.session_state.ocr_title = ocr.guess_title(text)
+            st.session_state.ocr_desc = ocr.guess_description(
+                text, st.session_state.ocr_title)
+            st.session_state.ocr_date = ocr.find_date(text)
+            st.session_state.ocr_time = ocr.find_time(text)
+            # نفرّغ حقول النموذج عشان تاخذ القيم الجديدة
+            for k in ("ocr_title_in", "ocr_sel", "ocr_date_in",
+                      "ocr_desc_in", "ocr_time_in_h", "ocr_time_in_m",
+                      "ocr_time_in_p"):
+                if k in st.session_state:
+                    del st.session_state[k]
 
             st.text_area(t("ocr_extracted"),
                          value=st.session_state.ocr_text, height=120,
